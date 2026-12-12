@@ -1,5 +1,6 @@
 # Mirrors integrations/home-assistant/ to the root of sao-coding/zerorgb-ha.
-# Requires the repo secret ZERORGB_HA_TOKEN (fine-grained PAT, Contents: read/write on zerorgb-ha).
+# Requires the repo secret ZERORGB_HA_TOKEN (fine-grained PAT on
+# zerorgb-ha, Contents and Workflows: read/write).
 name: sync-ha-integration
 
 on:
@@ -29,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # Otherwise checkout's GITHUB_TOKEN header overrides the PAT on push.
+          persist-credentials: false
 
       - name: Check the manifest version matches the tag
         if: startsWith(github.ref, 'refs/tags/ha-v')
