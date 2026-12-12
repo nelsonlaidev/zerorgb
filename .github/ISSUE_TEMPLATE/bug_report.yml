@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a crash, incorrect RGB/fan/LCD behavior, or UI issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! Please check that no vendor RGB software (Armoury Crate, L-Connect 3, etc.) is running at the same time.
+  - type: input
+    id: version
+    attributes:
+      label: zerorgb Version
+      description: Version from Settings / Release tag (e.g. v0.1.0)
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version
+      placeholder: Windows 11 24H2 (x64)
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Affected Hardware & Plugin
+      description: Device model, VID/PID if known, and plugin name
+      placeholder: e.g. Lian Li TL V2 LCD fans (plugins/lianli-wireless)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / CLI Output
+      description: Output from `zerorgb devices` or relevant logs (remove any personal info)
+      render: text
