@@ -142,6 +142,18 @@ export type ZoneKind =
   | { type: "single" }
   | { type: "matrix"; width: number; height: number };
 
+export type DeviceType =
+  | "keyboard"
+  | "mouse"
+  | "fan"
+  | "cooler"
+  | "motherboard"
+  | "gpu"
+  | "ram"
+  | "led_strip"
+  | "display"
+  | "other";
+
 export interface ZoneInfo {
   id: string;
   name: string;
@@ -149,6 +161,19 @@ export interface ZoneInfo {
   kind?: ZoneKind;
   /** Effects the device runs by itself; ids start with "hw:". Selected via an `effect` mode. */
   hardware_effects?: EffectDescriptor[];
+  /** Realtime frames end up as ONE colour for the whole zone (software effects are not per-LED). */
+  realtime_whole?: boolean;
+  /** Optional per-LED metadata (length == led_count); enables the per-key editor. */
+  led_info?: LedInfo[];
+  /** Zones sharing a group id can be targeted together. */
+  group?: { id: string; name: string };
+}
+export interface LedInfo {
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 export interface FanChannelInfo {
   id: string;
@@ -179,6 +204,8 @@ export interface DeviceInfo {
   name: string;
   vendor: string;
   plugin_id: string;
+  /** What kind of device this is; used for its icon. */
+  device_type?: DeviceType;
   zones: ZoneInfo[];
   fans: FanChannelInfo[];
   sensors: SensorInfo[];
@@ -439,4 +466,104 @@ export interface OpenRgbInfo {
   config: OpenRgbConfig;
   status: OpenRgbStatus;
   clients: OpenRgbClient[];
+}
+
+// ---- plugin store (crates/zerorgb-store, src-tauri/src/commands/{store,app_update}.rs) ----
+/** Error of a store / app-update command: a stable `kind` to translate plus the English detail. */
+export interface StoreCmdError {
+  kind: string;
+  message: string;
+}
+export type PluginSource = "bundled" | "store" | "local";
+export type StoreCompat =
+  | { state: "ok" }
+  | { state: "app_too_old"; min_app_version: string }
+  | { state: "api_unsupported"; api: string };
+export interface StoreMatchRule {
+  display_name?: string;
+  vid: number;
+  pid: number | string;
+  transport: "hid" | "usb" | "i2c";
+  usage_page?: number;
+  usage?: number;
+  interface?: number;
+}
+export interface StoreDeviceHint {
+  name: string;
+  vid: number;
+  pid: number;
+}
+export interface StoreEntry {
+  id: string;
+  name: string;
+  names?: Record<string, string>;
+  version: string;
+  api: string;
+  license: string | null;
+  permissions: string[];
+  match: StoreMatchRule[];
+  description?: Record<string, string>;
+  min_app_version: string;
+  url: string;
+  sha256: string;
+  size: number;
+  content_hash: string;
+  installed_version: string | null;
+  /** Installed but the runtime could not load it. */
+  broken: boolean;
+  update_available: boolean;
+  compat: StoreCompat;
+  matched_devices: StoreDeviceHint[];
+}
+export interface StoreUpdate {
+  id: string;
+  name: string;
+  installed_version: string;
+  available_version: string;
+  compat: StoreCompat;
+}
+export interface StoreIndexView {
+  generated_at: string;
+  fetched_from_cache: boolean;
+  refresh_error: string | null;
+  entries: StoreEntry[];
+  recommendations: { entry: StoreEntry }[];
+  updates: StoreUpdate[];
+}
+export interface StoreInstalled {
+  id: string;
+  version: string;
+  source: PluginSource;
+  path: string;
+  error: boolean;
+  can_uninstall: boolean;
+}
+export interface StoreSettings {
+  check_updates_on_startup: boolean;
+  index_url: string | null;
+  auto_check_app_updates: boolean;
+}
+export interface StoreSettingsView extends StoreSettings {
+  default_index_url: string;
+  /** False while the app embeds the placeholder index key. */
+  configured: boolean;
+}
+export interface AppUpdateInfo {
+  current_version: string;
+  portable: boolean;
+  /** False while tauri.conf.json still has the placeholder updater key. */
+  configured: boolean;
+  releases_url: string;
+}
+export interface AvailableUpdate {
+  version: string;
+  current_version: string;
+  notes: string | null;
+  date: string | null;
+  release_url: string;
+  downloaded: boolean;
+}
+export interface AppUpdateProgress {
+  downloaded: number;
+  total: number | null;
 }

@@ -1,8 +1,10 @@
+import { PAGE_MAX_W } from "@/lib/layout";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LayoutGrid, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
 
 const DEFAULT_LIST_WIDTH = 320;
@@ -64,6 +66,9 @@ export function MasterDetail({
   emptyState,
   controls,
   infoSections,
+  tabs,
+  tab,
+  onTabChange,
 }: {
   title: string;
   loaded: boolean;
@@ -82,6 +87,13 @@ export function MasterDetail({
   emptyState?: ReactNode;
   controls: ReactNode;
   infoSections?: ReactNode;
+  /**
+   * Optional detail tabs for a single selected item: the first tab shows `controls`, the others
+   * show `infoSections`. Without tabs (or for "All") both are stacked.
+   */
+  tabs?: { value: string; label: ReactNode }[];
+  tab?: string;
+  onTabChange?: (value: string) => void;
 }) {
   const { t } = useTranslation();
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -354,7 +366,7 @@ export function MasterDetail({
 
       {/* Right column: detail + controls + info sections */}
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-5 min-[900px]:p-7">
+        <div className={cn("mx-auto flex w-full flex-col gap-5 p-5 min-[900px]:p-7", PAGE_MAX_W)}>
           {!loaded ? (
             <div className="flex flex-col gap-5">
               <Skeleton className="h-12 w-64 rounded-lg" />
@@ -384,9 +396,29 @@ export function MasterDetail({
                 </div>
               )}
 
-              <section className="rounded-[12px] bg-panel p-5">{controls}</section>
-
-              {!isAll && infoSections}
+              {tabs && tabs.length > 1 && !isAll ? (
+                <>
+                  <Tabs value={tab ?? tabs[0].value} onValueChange={(v) => onTabChange?.(String(v))}>
+                    <TabsList variant="line" className="w-full justify-start border-b border-border">
+                      {tabs.map((x) => (
+                        <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
+                          {x.label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                  {(tab ?? tabs[0].value) === tabs[0].value ? (
+                    <section className="rounded-[12px] bg-panel p-5">{controls}</section>
+                  ) : (
+                    infoSections
+                  )}
+                </>
+              ) : (
+                <>
+                  <section className="rounded-[12px] bg-panel p-5">{controls}</section>
+                  {!isAll && infoSections}
+                </>
+              )}
             </>
           )}
         </div>

@@ -14,8 +14,8 @@ use zerorgb_core::settings::{
 };
 use zerorgb_core::transport::TransportInfo;
 use zerorgb_core::{
-    DeviceDriver, DeviceId, DeviceInfo, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
-    Result, SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
+    DeviceDriver, DeviceId, DeviceInfo, DeviceType, Error, FanChannelInfo, LedInfo, LightingFrame,
+    OpenedEndpoint, Result, Rgb, SensorInfo, ZoneGroup, ZoneInfo, ZoneKind, PRIMARY_ROLE,
 };
 
 /// Table returned by `probe(dev, companions, settings)`.
@@ -25,6 +25,9 @@ struct Descriptor {
     #[serde(default)]
     vendor: String,
     max_fps: Option<u32>,
+    /// One of the `DeviceType` snake_case names.
+    #[serde(default)]
+    device_type: Option<String>,
     #[serde(default)]
     zones: Vec<ZoneDesc>,
     #[serde(default)]
@@ -50,6 +53,28 @@ struct ZoneDesc {
     height: Option<u32>,
     #[serde(default)]
     hardware_effects: Vec<HwEffectDesc>,
+    /// Realtime frames can only show one colour for the whole zone.
+    #[serde(default)]
+    realtime_whole: bool,
+    #[serde(default)]
+    led_info: Vec<LedInfoDesc>,
+    #[serde(default)]
+    group: Option<ZoneGroupDesc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ZoneGroupDesc {
+    id: String,
+    name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LedInfoDesc {
+    name: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -343,6 +368,7 @@ fn build_info(
     primary: &TransportInfo,
     d: Descriptor,
     fallback_name: &str,
+    state_key: Option<&str>,
 ) -> Result<DeviceInfo> {
     check_unique(plugin, "zone", d.zones.iter().map(|z| z.id.as_str()))?;
     check_unique(plugin, "fan", d.fans.iter().map(|f| f.id.as_str()))?;
@@ -417,6 +443,52 @@ fn build_info(
                 uses_speed: fx.speed,
             });
         }
+        if !z.led_info.is_empty() && z.led_info.len() != z.leds as usize {
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: zone {:?}: led_info has {} entries, leds is {}",
+                    z.id,
+                    z.led_info.len(),
+                    z.leds
+                ),
+            ));
+        }
+        if z.led_info.iter().any(|l| {
+            ![l.x, l.y, l.w, l.h].iter().all(|v| v.is_finite()) || l.w <= 0.0 || l.h <= 0.0
+        }) {
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: zone {:?}: led_info needs finite x/y and positive w/h",
+                    z.id
+                ),
+            ));
+        }
+        let group = match z.group {
+            None => None,
+            Some(g) if g.id.is_empty() => {
+                return Err(bad(
+                    plugin,
+                    format!("probe: zone {:?}: group needs a non-empty id", z.id),
+                ))
+            }
+            Some(g) => Some(ZoneGroup {
+                name: g.name.unwrap_or_else(|| g.id.clone()),
+                id: g.id,
+            }),
+        };
+        let led_info = z
+            .led_info
+            .into_iter()
+            .map(|l| LedInfo {
+                name: l.name,
+                x: l.x,
+                y: l.y,
+                w: l.w,
+                h: l.h,
+            })
+            .collect();
         zones.push(ZoneInfo {
             name: z.name.unwrap_or_else(|| z.id.clone()),
             id: z.id,
@@ -424,6 +496,9 @@ fn build_info(
             kind,
             hardware_effects,
             animation_upload: None,
+            realtime_whole: z.realtime_whole,
+            led_info,
+            group,
         });
     }
 
@@ -463,15 +538,30 @@ fn build_info(
         ));
     }
 
-    let key = primary
-        .serial_number()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| primary.path());
+    let device_type = match d.device_type.as_deref() {
+        None => None,
+        Some(name) => Some(DeviceType::from_name(name).ok_or_else(|| {
+            bad(
+                plugin,
+                format!(
+                    "probe: unknown device_type {name:?} (keyboard|mouse|fan|cooler|motherboard|gpu|ram|led_strip|display|other)"
+                ),
+            )
+        })?),
+    };
+
+    let key = state_key.unwrap_or_else(|| {
+        primary
+            .serial_number()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| primary.path())
+    });
     Ok(DeviceInfo {
         id: DeviceId::new(plugin, key),
         name: d.name.unwrap_or_else(|| fallback_name.to_string()),
         vendor: d.vendor,
         plugin_id: plugin.to_string(),
+        device_type,
         zones,
         fans,
         sensors,
@@ -492,6 +582,8 @@ pub(crate) struct PluginCode<'a> {
     /// Companion roles declared `multiple = true`: the plugin sees `companions.<role>` as an array
     /// (possibly empty).
     pub multiple_roles: &'a [String],
+    /// `state_key` of the matched rule: the device id key instead of serial / path.
+    pub state_key: Option<&'a str>,
 }
 
 pub(crate) struct PluginDriver {
@@ -506,6 +598,8 @@ pub(crate) struct PluginDriver {
     set_fan_fn: Option<Function>,
     read_fans_fn: Option<Function>,
     read_sensors_fn: Option<Function>,
+    read_direct_fn: Option<Function>,
+    tick_fn: Option<Function>,
     shutdown_fn: Option<Function>,
     display_fn: Option<Function>,
     display_brightness_fn: Option<Function>,
@@ -544,6 +638,7 @@ impl PluginDriver {
             bytecode,
             modules,
             multiple_roles,
+            state_key,
         } = code;
         let vm = Vm::new(plugin, modules).map_err(|e| bad(plugin, format!("vm setup: {e}")))?;
         let setup = |e: mlua::Error| bad(plugin, format!("vm setup: {e}"));
@@ -613,7 +708,7 @@ impl PluginDriver {
             .product()
             .filter(|s| !s.is_empty())
             .unwrap_or(plugin_name);
-        let info = build_info(plugin, &primary_info, descriptor, fallback)?;
+        let info = build_info(plugin, &primary_info, descriptor, fallback, state_key)?;
         let fast = fast_budget(info.max_fps, call_budget_ms);
         let display_budget = fast.max(DISPLAY_BUDGET);
 
@@ -633,6 +728,8 @@ impl PluginDriver {
             opt("read_sensors")?,
             opt("shutdown")?,
         );
+        let read_direct_fn = opt("read_direct")?;
+        let tick_fn = opt("tick")?;
         let (display_fn, display_brightness_fn) = (opt("display")?, opt("set_display_brightness")?);
         if display_fn.is_none() && !info.displays.is_empty() {
             return Err(bad(
@@ -680,6 +777,8 @@ impl PluginDriver {
             set_fan_fn,
             read_fans_fn,
             read_sensors_fn,
+            read_direct_fn,
+            tick_fn,
             shutdown_fn,
             display_fn,
             display_brightness_fn,
@@ -855,6 +954,69 @@ impl DeviceDriver for PluginDriver {
         let sensors = &self.info.sensors;
         let map = self.number_map("read_sensors", ret, |k| sensors.iter().any(|s| s.id == k))?;
         Ok(map.into_iter().map(|(k, v)| (k, v as f32)).collect())
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        let Some(f) = self.tick_fn.clone() else {
+            return Ok(());
+        };
+        self.vm.call::<_, ()>("tick", self.fast, &f, &self.dev)
+    }
+
+    fn read_direct(&mut self, zone: &str) -> Result<Option<Vec<Rgb>>> {
+        let Some(f) = self.read_direct_fn.clone() else {
+            return Ok(None);
+        };
+        let leds = self
+            .info
+            .zones
+            .iter()
+            .find(|z| z.id == zone)
+            .ok_or_else(|| Error::NotFound(format!("zone {zone:?}")))?
+            .led_count as usize;
+        let ret: Value = self
+            .vm
+            .call("read_direct", SLOW_BUDGET, &f, (&self.dev, zone))?;
+        match ret {
+            Value::Nil => Ok(None),
+            Value::Buffer(b) => {
+                let bytes = b.to_vec();
+                if bytes.len() != leds * 3 {
+                    return Err(bad(
+                        &self.vm.plugin,
+                        format!(
+                            "read_direct returned {} bytes, zone {zone:?} has {leds} LEDs (3 bytes each)",
+                            bytes.len()
+                        ),
+                    ));
+                }
+                let colors: Vec<Rgb> = bytes
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|c| Rgb {
+                        r: c[0],
+                        g: c[1],
+                        b: c[2],
+                    })
+                    .collect();
+                if let Ok(mut guard) = self.vm.direct_cache.write() {
+                    guard.insert(zone.to_owned(), colors.clone());
+                }
+                Ok(Some(colors))
+            }
+            other => Err(bad(
+                &self.vm.plugin,
+                format!(
+                    "read_direct must return a buffer or nil, got {}",
+                    other.type_name()
+                ),
+            )),
+        }
+    }
+
+    fn direct_cache(&self) -> Option<zerorgb_core::driver::DirectCache> {
+        Some(std::sync::Arc::clone(&self.vm.direct_cache))
     }
 
     fn display_frame(&mut self, display: &str, image: &EncodedImage) -> Result<()> {

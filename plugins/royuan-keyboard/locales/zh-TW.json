@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "Royuan 鍵盤（legacy 協定 + PK02 逐鍵）"
+  },
+  "zone": {
+    "keyboard": "鍵盤"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "隨機色彩",
+      "description": "讓鍵盤在支援的效果中自行選擇隨機／彩虹色（忽略所選顏色）。變更後會重新套用目前效果一次。"
+    },
+    "realtime_direct": {
+      "label": "即時顏色（實驗性）",
+      "description": "軟體效果以平均色驅動整把鍵盤（模式 21 + 0x0E）。在證實不會磨損鍵盤快閃記憶體之前保持關閉。"
+    },
+    "model": {
+      "label": "型號",
+      "description": "鍵盤型號。選擇型號即可使用逐鍵燈光；通用僅有內建燈效與單一顏色。型號無法自動偵測，需手動選擇。",
+      "option": {
+        "generic": "通用（僅內建燈效）",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:spectrum_cycle": {
+      "name": "光譜循環"
+    },
+    "hw:drift": {
+      "name": "漂移 (向右)"
+    },
+    "hw:drift_left": {
+      "name": "漂移 (向左)"
+    },
+    "hw:drift_down": {
+      "name": "漂移 (向下)"
+    },
+    "hw:drift_up": {
+      "name": "漂移 (向上)"
+    },
+    "hw:waves_ripple": {
+      "name": "波浪漣漪"
+    },
+    "hw:stars_twinkle": {
+      "name": "星光閃爍"
+    },
+    "hw:steady_stream": {
+      "name": "穩定流動 (之字形)"
+    },
+    "hw:steady_stream_return": {
+      "name": "穩定流動 (往返)"
+    },
+    "hw:reactive": {
+      "name": "按鍵反應"
+    },
+    "hw:peaks_rising": {
+      "name": "山峰漸起"
+    },
+    "hw:sine_wave": {
+      "name": "正弦波"
+    },
+    "hw:caispring_surging": {
+      "name": "彩泉湧動 (向外)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "彩泉湧動 (向內)"
+    },
+    "hw:flowers_blooming": {
+      "name": "繁花盛開 (向右)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "繁花盛開 (向左)"
+    },
+    "hw:laser": {
+      "name": "雷射"
+    },
+    "hw:peak_turn": {
+      "name": "峰迴路轉 (逆時針)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "峰迴路轉 (順時針)"
+    },
+    "hw:inclined_rain": {
+      "name": "斜雨"
+    },
+    "hw:snow": {
+      "name": "飄雪"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:through_the_snow": {
+      "name": "穿雪而過"
+    }
+  }
+}

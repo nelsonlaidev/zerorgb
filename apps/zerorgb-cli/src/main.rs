@@ -1200,6 +1200,7 @@ mod tests {
                 name: "n".into(),
                 vendor: "v".into(),
                 plugin_id: "p".into(),
+                device_type: None,
                 zones: vec![],
                 fans: vec![],
                 sensors: vec![],
@@ -1277,6 +1278,9 @@ mod tests {
                 kind: Default::default(),
                 hardware_effects: vec![fx.clone()],
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
+                group: None,
             },
             ZoneInfo {
                 id: "plain".into(),
@@ -1285,6 +1289,9 @@ mod tests {
                 kind: Default::default(),
                 hardware_effects: vec![],
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
+                group: None,
             },
         ];
         let hw = hardware_effects(&[d]);
