@@ -7,84 +7,30 @@ use crate::TargetCard;
 
 const PLUGIN_TOML: &str = include_str!("../../../plugins/asus-ene-gpu/plugin.toml");
 
-/// `0x10DE` (hex) or plain decimal, with an optional trailing `# comment`.
-fn parse_num(v: &str) -> Option<u32> {
-    let v = v.split('#').next()?.trim();
-    match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")) {
-        Some(h) => u32::from_str_radix(h, 16).ok(),
-        None => v.parse().ok(),
-    }
-}
-
-/// Card name from the comment line directly above a `[[match]]` line: the generator writes
-/// `# NAME (OpenRGB)`, hand-verified entries `# NAME -- verified on hardware`.
-fn name_from_comment(c: &str) -> (String, bool) {
-    let c = c.trim_start_matches('#').trim();
-    if let Some(n) = c.strip_suffix("-- verified on hardware") {
-        return (n.trim().to_string(), true);
-    }
-    (
-        c.strip_suffix("(OpenRGB)").unwrap_or(c).trim().to_string(),
-        false,
-    )
-}
-
-/// Parse every `[[match]]` block of an asus-ene-gpu `plugin.toml`.
+/// Parse every [[match]] block of the ASUS GPU plugin manifest.
 pub fn parse_table(text: &str) -> Result<Vec<TargetCard>, String> {
-    #[derive(Default)]
-    struct Cur {
-        name: (String, bool),
-        v: [Option<u32>; 6],
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        #[serde(rename = "match")]
+        cards: Vec<toml::Spanned<TargetCard>>,
     }
-    fn finish(cur: Cur, out: &mut Vec<TargetCard>) -> Result<(), String> {
-        let [Some(vid), Some(pid), Some(sv), Some(sp), Some(port), Some(addr)] = cur.v else {
-            return Err(format!("incomplete [[match]] block for {:?}", cur.name.0));
-        };
-        out.push(TargetCard {
-            vendor: vid as u16,
-            device: pid as u16,
-            subsys_vendor: sv as u16,
-            subsys_device: sp as u16,
-            name: cur.name.0,
-            verified: cur.name.1,
-            port: port as u8,
-            address: addr as u8,
-        });
-        Ok(())
-    }
-    const KEYS: [&str; 6] = ["vid", "pid", "subsys_vid", "subsys_pid", "port", "address"];
-    let mut out = Vec::new();
-    let mut cur: Option<Cur> = None;
-    let mut comment: Option<String> = None;
-    for line in text.lines().map(str::trim) {
-        if line == "[[match]]" {
-            if let Some(c) = cur.take() {
-                finish(c, &mut out)?;
-            }
-            cur = Some(Cur {
-                name: comment
-                    .take()
-                    .map(|c| name_from_comment(&c))
-                    .unwrap_or_default(),
-                ..Default::default()
-            });
-            continue;
-        }
-        if line.starts_with('#') {
-            comment = Some(line.to_string());
-            continue;
-        }
-        comment = None;
-        if let (Some(c), Some((k, v))) = (cur.as_mut(), line.split_once('=')) {
-            if let Some(i) = KEYS.iter().position(|key| *key == k.trim()) {
-                c.v[i] = Some(parse_num(v).ok_or_else(|| format!("bad number in `{line}`"))?);
-            }
-        }
-    }
-    if let Some(c) = cur {
-        finish(c, &mut out)?;
-    }
-    Ok(out)
+
+    let manifest: Manifest = toml::from_str(text).map_err(|e| e.to_string())?;
+    Ok(manifest
+        .cards
+        .into_iter()
+        .map(|entry| {
+            // TOML omits comments. Check the last nonblank line before this table.
+            let before = &text[..entry.span().start];
+            let mut card = entry.into_inner();
+            card.verified = before
+                .trim_end()
+                .lines()
+                .next_back()
+                .is_some_and(|line| line.trim_start().starts_with("# Verified on hardware"));
+            card
+        })
+        .collect())
 }
 
 /// The embedded plugin table. Panics only if the checked-in plugin.toml is malformed
