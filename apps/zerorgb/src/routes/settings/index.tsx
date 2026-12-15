@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
-import { FileDown, FileUp } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileDown, FileUp, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,11 +10,45 @@ import { AppUpdateSection } from "@/components/settings/app-update-section";
 import { HttpApiSection } from "@/components/settings/http-api-section";
 import { MqttDevicesSection } from "@/components/settings/mqtt-devices-section";
 import { OpenRgbServerSection } from "@/components/settings/openrgb-server-section";
+import { errorMessage, getLogDir, openLogDir } from "@/lib/api";
 import { setLanguage } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
 import { profileActions } from "@/lib/profile-actions";
 import { useAppStore } from "@/store/app-store";
 
-export const Route = createFileRoute("/settings/")({ component: GeneralSettings });
+export const Route = createFileRoute("/settings/")({
+  component: GeneralSettings,
+});
+
+function LogsSection() {
+  const { t } = useTranslation();
+  const [dir, setDir] = useState<string | null>(null);
+  useEffect(() => {
+    getLogDir()
+      .then(setDir)
+      .catch((e: unknown) => notify.error(errorMessage(e)));
+  }, []);
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>{t("settings.logs")}</CardTitle>
+        <CardDescription>{t("settings.logsDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs select-all" title={dir ?? ""}>
+          {dir ?? "…"}
+        </code>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void openLogDir().catch((e: unknown) => notify.error(errorMessage(e)))}
+        >
+          <FolderOpen /> {t("settings.openLogDir")}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 function GeneralSettings() {
   const { t } = useTranslation();
@@ -86,6 +121,7 @@ function GeneralSettings() {
           </Button>
         </CardContent>
       </Card>
+      <LogsSection />
       <AppUpdateSection />
       <HttpApiSection />
       <OpenRgbServerSection />
