@@ -106,7 +106,6 @@ jobs:
 
           Copy-Item "target/release/zerorgb-app.exe" "stage/portable/zerorgb-app.exe"
           Copy-Item "target/release/zerorgb.exe" "stage/portable/zerorgb.exe"
-          Copy-Item "plugins" "stage/portable/plugins" -Recurse
           Copy-Item "LICENSE" "stage/portable/LICENSE"
 
           Copy-Item "target/release/zerorgb.exe" "stage/cli/zerorgb.exe"

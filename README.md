@@ -50,7 +50,7 @@ No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO an
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards (POJUN PK02, Epomaker TH80 Pro), wired and 2.4G | Hardware effects, per-key lighting |
 | built-in `zerorgb-ram` | DDR4/DDR5 RAM (ENE / Kingston / Corsair) | Lighting, needs PawnIO |
 
-Plugins in `%APPDATA%\zerorgb\plugins` override bundled plugins with the same id. To write one, see [docs/plugin-api.md](docs/plugin-api.md).
+The app ships with no plugins: install them from the plugin store (Plugins → Store), which recommends the ones for detected devices. They go to `%APPDATA%\zerorgb\plugins`; a `plugins` folder next to the exe is also loaded, for manual installs. To write one, see [docs/plugin-api.md](docs/plugin-api.md).
 
 ## CLI
 

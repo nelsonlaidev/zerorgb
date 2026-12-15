@@ -98,6 +98,10 @@ jobs:
           fi
           knope prepare-release "${args[@]}"
           cargo update --workspace
+          # knope rewrites package.json without its trailing newline; oxfmt --check rejects that.
+          for f in apps/zerorgb/package.json apps/zerorgb/src-tauri/tauri.conf.json; do
+            [ -z "$(tail -c1 "$f")" ] || echo >> "$f"
+          done
           git add Cargo.lock apps/zerorgb/package.json apps/zerorgb/src-tauri/tauri.conf.json
           git commit --amend --no-edit
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -145,5 +149,6 @@ jobs:
       artifact-metadata: write
       issues: write
     uses: ./.github/workflows/release.yml
+    secrets: inherit
     with:
       version: ${{ needs.version.outputs.version }}
